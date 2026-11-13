@@ -1,0 +1,103 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "173b056b-40d7-4288-86c7-13d18413e152",
+  "name": "SaveLocallySnapshot",
+  "friendlyName": "Save a Locally snapshot",
+  "description": "Take a snapshot of everything in Locally with `locally snapshot save`, and optionally upload it as a pipeline artifact and/or share it with your Locally Team.",
+  "helpMarkDown": "Needs SetupLocally earlier in the job, and the Standard plan or above. Snapshots contain the credentials of your resources (Key Vault values, keys, passwords): set a passphrase before uploading or sharing one.",
+  "category": "Test",
+  "author": "Locally",
+  "visibility": [
+    "Build",
+    "Release"
+  ],
+  "runsOn": [
+    "Agent"
+  ],
+  "version": {
+    "Major": 1,
+    "Minor": 0,
+    "Patch": 0
+  },
+  "minimumAgentVersion": "3.232.1",
+  "instanceNameFormat": "Save a Locally snapshot",
+  "groups": [
+    {
+      "name": "advanced",
+      "displayName": "Advanced",
+      "isExpanded": false
+    }
+  ],
+  "inputs": [
+    {
+      "name": "name",
+      "type": "string",
+      "label": "Name",
+      "required": true,
+      "helpMarkDown": "The name to save the snapshot under: letters, digits, `.`, `_` and `-`, starting with a letter or digit (at most 100 characters)."
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "label": "Description",
+      "required": false,
+      "helpMarkDown": "What this snapshot holds and why it was taken (one line, at most 500 characters)."
+    },
+    {
+      "name": "passphrase",
+      "type": "string",
+      "label": "Passphrase",
+      "required": false,
+      "helpMarkDown": "Encrypt the snapshot with this passphrase. Store it as a secret variable and reference it here, e.g. `$(LOCALLY_SNAPSHOT_PASSPHRASE)`."
+    },
+    {
+      "name": "upload",
+      "type": "string",
+      "label": "Upload to",
+      "defaultValue": "none",
+      "required": false,
+      "helpMarkDown": "Where to upload the snapshot once it's saved. Comma- or newline-separated, any of: `none` (keep it on the agent only), `artifact` (upload it as a pipeline artifact), `team` (share it with your Locally Team, which needs the Team plan)."
+    },
+    {
+      "name": "artifactName",
+      "type": "string",
+      "label": "Artifact name",
+      "required": false,
+      "helpMarkDown": "The artifact's name when Upload to includes `artifact`. Defaults to `locally-snapshot-<name>`."
+    },
+    {
+      "name": "team",
+      "type": "string",
+      "label": "Team",
+      "required": false,
+      "helpMarkDown": "The Locally Team's name or ID to share with, when Upload to includes `team`. Only needed when you're in more than one team."
+    },
+    {
+      "name": "timeout",
+      "type": "string",
+      "label": "Timeout",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "Give up if running operations haven't finished within this time (a Go duration, e.g. `5m`). Defaults to waiting until they finish."
+    }
+  ],
+  "outputVariables": [
+    {
+      "name": "snapshotName",
+      "description": "The name the snapshot was saved under."
+    },
+    {
+      "name": "snapshotPath",
+      "description": "The path of the snapshot file on the agent."
+    },
+    {
+      "name": "artifactName",
+      "description": "The name of the artifact, when one was uploaded."
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

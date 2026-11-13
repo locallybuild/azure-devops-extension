@@ -1,0 +1,21 @@
+{
+  "name": "locally-azure-devops",
+  "private": true,
+  "description": "Azure DevOps tasks for running Locally in Azure Pipelines",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "test": "tsc -p tsconfig.test.json && node --test --test-reporter=spec \"dist-test/test/**/*.test.js\"",
+    "package": "npm run build && node scripts/package.mjs",
+    "upload": "npm run build && node scripts/upload.mjs"
+  },
+  "dependencies": {
+    "azure-pipelines-task-lib": "5.283.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "tfx-cli": "0.24.2",
+    "typescript": "7.0.2"
+  }
+}

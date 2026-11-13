@@ -1,0 +1,80 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "96f4c5e2-69e2-4585-b5b4-8d9808b35b4b",
+  "name": "LoadLocallySnapshot",
+  "friendlyName": "Load a Locally snapshot",
+  "description": "Replace everything in Locally with a snapshot, using `locally snapshot load`.",
+  "helpMarkDown": "Needs SetupLocally earlier in the job, and the Standard plan or above. Everything in Locally is replaced, and only if the whole snapshot can be loaded.",
+  "category": "Test",
+  "author": "Locally",
+  "visibility": [
+    "Build",
+    "Release"
+  ],
+  "runsOn": [
+    "Agent"
+  ],
+  "version": {
+    "Major": 1,
+    "Minor": 0,
+    "Patch": 0
+  },
+  "minimumAgentVersion": "3.232.1",
+  "instanceNameFormat": "Load a Locally snapshot",
+  "groups": [
+    {
+      "name": "advanced",
+      "displayName": "Advanced",
+      "isExpanded": false
+    }
+  ],
+  "inputs": [
+    {
+      "name": "snapshot",
+      "type": "string",
+      "label": "Snapshot",
+      "required": true,
+      "helpMarkDown": "The snapshot to load. With Source `local`: a snapshot's name, the path of a `.locallysnap` file, or the path of a folder holding exactly one (such as one a pipeline artifact was downloaded to). With Source `team`: the name of a snapshot shared with your Locally Team."
+    },
+    {
+      "name": "source",
+      "type": "pickList",
+      "label": "Source",
+      "defaultValue": "local",
+      "required": false,
+      "options": {
+        "local": "On the agent",
+        "team": "Shared with your Locally Team"
+      },
+      "helpMarkDown": "Where the snapshot comes from. A team's snapshot is downloaded, loaded, then removed from the agent; it needs the Team plan."
+    },
+    {
+      "name": "team",
+      "type": "string",
+      "label": "Team",
+      "required": false,
+      "visibleRule": "source = team",
+      "helpMarkDown": "The Locally Team's name or ID. Only needed when you're in more than one team."
+    },
+    {
+      "name": "passphrase",
+      "type": "string",
+      "label": "Passphrase",
+      "required": false,
+      "helpMarkDown": "The passphrase, when the snapshot is encrypted. Store it as a secret variable and reference it here, e.g. `$(LOCALLY_SNAPSHOT_PASSPHRASE)`."
+    },
+    {
+      "name": "timeout",
+      "type": "string",
+      "label": "Timeout",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "Give up if running operations haven't finished within this time (a Go duration, e.g. `5m`). Defaults to waiting until they finish."
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

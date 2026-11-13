@@ -1,0 +1,124 @@
+# Tries the SetupLocally, InstallLocallyPlugins, SaveLocallySnapshot,
+# LoadLocallySnapshot and TeardownLocally tasks end to end, with one job per
+# platform. The tasks must already be in the organization: see "Trying the
+# tasks without publishing the extension" in the README.
+#
+# Both ways of signing in can be tried; choose when queueing a run:
+#
+#   ciKey (the default) needs one pipeline variable, kept secret:
+#     LOCALLY_CI_KEY      a CI Key from the Locally Account
+#
+#   serviceConnection (OIDC) needs the `serviceConnection` parameter set to an
+#   Azure Resource Manager service connection that uses Workload Identity
+#   Federation, a trust for it in the Locally Account, and one pipeline
+#   variable:
+#     LOCALLY_TEAM_UUID   the team that trust belongs to
+
+trigger: none
+
+parameters:
+  - name: authentication
+    displayName: Sign in with
+    type: string
+    default: ciKey
+    values:
+      - ciKey
+      - serviceConnection
+  # Only used with serviceConnection. A service connection has to be named
+  # when the run is queued, so that the pipeline can be authorised to use it.
+  - name: serviceConnection
+    displayName: Service connection (for serviceConnection)
+    type: string
+    default: locally
+  # Which platforms to run on. Edit the list when queueing a run to run fewer.
+  - name: platforms
+    type: object
+    default:
+      - name: linux_amd64
+        image: ubuntu-latest
+      - name: windows_amd64
+        image: windows-latest
+      # Azure Pipelines' Microsoft-hosted macOS agents are Intel.
+      - name: darwin_amd64
+        image: macos-latest
+
+jobs:
+  - ${{ each platform in parameters.platforms }}:
+      - job: ${{ platform.name }}
+        pool:
+          vmImage: ${{ platform.image }}
+        steps:
+          - task: SetupLocally@1
+            inputs:
+              ${{ if eq(parameters.authentication, 'ciKey') }}:
+                authentication: ciKey
+                ciKey: $(LOCALLY_CI_KEY)
+              ${{ else }}:
+                authentication: serviceConnection
+                serviceConnection: ${{ parameters.serviceConnection }}
+                teamUUID: $(LOCALLY_TEAM_UUID)
+              plugins: none
+
+          # Reuses SetupLocally's sign-in.
+          - task: InstallLocallyPlugins@1
+            inputs:
+              plugins: custom
+              pluginsList: Microsoft.Storage
+
+          # A later step finds locally ci on its own, and `locally run` gets
+          # tokens for the tools it runs.
+          - script: locally run az group list --output table
+            displayName: Use Locally from a later step
+
+          # Snapshots need the Standard plan or above. The passphrase is in
+          # the open as nothing in this instance is worth protecting: a real
+          # one comes from a secret variable.
+          - script: locally run az group create --name before-snapshot --location westeurope
+            displayName: Create a resource group
+
+          - task: SaveLocallySnapshot@1
+            name: save
+            inputs:
+              name: before
+              description: Before the second resource group
+              passphrase: example-passphrase
+              upload: artifact
+              artifactName: locally-snapshot-${{ platform.name }}
+
+          - script: locally run az group create --name after-snapshot --location westeurope
+            displayName: Create a second resource group
+
+          # By name: the second resource group is gone again.
+          - task: LoadLocallySnapshot@1
+            inputs:
+              snapshot: $(save.snapshotName)
+              passphrase: example-passphrase
+
+          - bash: |
+              set -euo pipefail
+              groups="$(locally run az group list --query '[].name' --output tsv | tr -d '\r')"
+              echo "$groups"
+              if ! grep -qx before-snapshot <<<"$groups"; then
+                echo "##vso[task.logissue type=error]before-snapshot is missing: the snapshot wasn't loaded"
+                exit 1
+              fi
+              if grep -qx after-snapshot <<<"$groups"; then
+                echo "##vso[task.logissue type=error]after-snapshot is still there: the snapshot wasn't loaded"
+                exit 1
+              fi
+            displayName: Check the snapshot was loaded
+
+          # From the folder the artifact is downloaded to, as another
+          # pipeline would load it.
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              artifactName: $(save.artifactName)
+              targetPath: $(Agent.TempDirectory)/locally-snapshot
+
+          - task: LoadLocallySnapshot@1
+            inputs:
+              snapshot: $(Agent.TempDirectory)/locally-snapshot
+              passphrase: example-passphrase
+
+          - task: TeardownLocally@1
+            condition: always()

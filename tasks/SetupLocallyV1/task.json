@@ -1,0 +1,157 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "56f27e82-aedc-43fa-a5ea-5be5ddbdc14d",
+  "name": "SetupLocally",
+  "friendlyName": "Set up Locally",
+  "description": "Install the Locally CLI, install plugins, and start `locally ci` for the rest of the job.",
+  "helpMarkDown": "Runs Locally in this job, so later steps can build and test against it. Add TeardownLocally at the end of the job with `condition: always()`.",
+  "category": "Test",
+  "author": "Locally",
+  "visibility": [
+    "Build",
+    "Release"
+  ],
+  "runsOn": [
+    "Agent"
+  ],
+  "version": {
+    "Major": 1,
+    "Minor": 0,
+    "Patch": 0
+  },
+  "minimumAgentVersion": "3.232.1",
+  "instanceNameFormat": "Set up Locally",
+  "groups": [
+    {
+      "name": "advanced",
+      "displayName": "Advanced",
+      "isExpanded": false
+    }
+  ],
+  "inputs": [
+    {
+      "name": "authentication",
+      "type": "pickList",
+      "label": "Authentication",
+      "defaultValue": "serviceConnection",
+      "required": true,
+      "options": {
+        "serviceConnection": "Azure Resource Manager service connection (OIDC)",
+        "ciKey": "CI Key"
+      },
+      "helpMarkDown": "How `locally ci` signs in. Prefer a service connection that uses Workload Identity Federation: a CI Key is a long-lived secret."
+    },
+    {
+      "name": "serviceConnection",
+      "type": "connectedService:AzureRM",
+      "label": "Service connection",
+      "required": true,
+      "visibleRule": "authentication = serviceConnection",
+      "helpMarkDown": "An Azure Resource Manager service connection that uses Workload Identity Federation. The task requests an OIDC token for it, which your Locally Account's OIDC trust must match."
+    },
+    {
+      "name": "ciKey",
+      "type": "string",
+      "label": "CI Key",
+      "required": true,
+      "visibleRule": "authentication = ciKey",
+      "helpMarkDown": "A CI Key from your Locally Account. Store it as a secret variable and reference it here, e.g. `$(LOCALLY_CI_KEY)`."
+    },
+    {
+      "name": "teamUUID",
+      "type": "string",
+      "label": "Team UUID",
+      "required": false,
+      "helpMarkDown": "The UUID of the Locally team the OIDC trust belongs to. With a service connection, set exactly one of this or User UUID. Not needed with a CI Key."
+    },
+    {
+      "name": "userUUID",
+      "type": "string",
+      "label": "User UUID",
+      "required": false,
+      "helpMarkDown": "The UUID of the Locally user the OIDC trust belongs to, for a personal trust. Not needed with a CI Key."
+    },
+    {
+      "name": "plugins",
+      "type": "pickList",
+      "label": "Plugins",
+      "defaultValue": "recommended",
+      "required": true,
+      "options": {
+        "none": "None",
+        "recommended": "Recommended",
+        "all": "All",
+        "custom": "Custom"
+      },
+      "helpMarkDown": "Which Resource Provider plugins to install before `locally ci` starts."
+    },
+    {
+      "name": "pluginsList",
+      "type": "multiLine",
+      "label": "Plugin list",
+      "required": true,
+      "visibleRule": "plugins = custom",
+      "helpMarkDown": "Comma- or newline-separated plugin namespaces, e.g. `Microsoft.ServiceBus,Microsoft.Storage`."
+    },
+    {
+      "name": "configureDNS",
+      "type": "boolean",
+      "label": "Configure DNS for *.locally",
+      "defaultValue": "true",
+      "required": false,
+      "helpMarkDown": "Point the agent's resolver at Locally's DNS once `locally ci` is running, so `*.locally` addresses (e.g. Key Vault data planes) resolve. Needs passwordless sudo on Linux and macOS agents, as Microsoft-hosted agents have."
+    },
+    {
+      "name": "acceptSqlServerLicence",
+      "type": "boolean",
+      "label": "Accept the Microsoft SQL Server licence",
+      "defaultValue": "false",
+      "required": false,
+      "helpMarkDown": "Accept Microsoft's SQL Server licence (Developer edition) for this run. Without it, creating an Azure SQL server fails; everything else works."
+    },
+    {
+      "name": "containerRuntime",
+      "type": "pickList",
+      "label": "Container runtime",
+      "defaultValue": "auto",
+      "required": false,
+      "options": {
+        "auto": "Auto",
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "helpMarkDown": "Which container runtime `locally ci` launches containers on, by setting `LOCALLY_CONTAINER_RUNTIME`. `auto` uses Docker on Microsoft-hosted Linux agents (some images, such as mysql, don't run correctly under their rootless Podman) and Locally's own detection (Podman, then Docker) everywhere else. An explicit value fails rather than falling back to the other runtime. Needs Locally 2026.10.01 or later."
+    },
+    {
+      "name": "version",
+      "type": "string",
+      "label": "Locally version",
+      "defaultValue": "latest",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "`latest`, or a pinned version such as `v2026.11`."
+    },
+    {
+      "name": "start",
+      "type": "boolean",
+      "label": "Start locally ci",
+      "defaultValue": "true",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "Whether to generate TLS material, install plugins and start `locally ci`. Turn off to only install the CLI."
+    },
+    {
+      "name": "expectedChecksum",
+      "type": "string",
+      "label": "Expected checksum",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "A SHA-256 hex digest to verify the downloaded CLI archive against, instead of the checksum published beside it."
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

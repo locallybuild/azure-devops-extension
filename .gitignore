@@ -1,0 +1,11 @@
+node_modules/
+dist-test/
+out/
+*.vsix
+# Built by scripts/build.mjs and scripts/package.mjs
+tasks/*/index.js
+tasks/*/node_modules/
+# Written by azure-pipelines-task-lib when a task runs outside an agent
+.taskkey
+.DS_Store
+.idea/

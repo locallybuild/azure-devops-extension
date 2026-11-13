@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+      - github-actions
+  # The root package.json, plus each task's own: every task pins the
+  # azure-pipelines-task-lib it's packaged with.
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/tasks/*"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies

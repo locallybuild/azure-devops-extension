@@ -1,0 +1,9 @@
+azure-devops-extension
+Copyright 2026 Locally Build
+
+Licensed under the Apache License, Version 2.0.
+
+These tasks install and run the Locally CLI, which is distributed
+under separate terms. By using these tasks you agree to the Locally
+CLI Terms and Conditions:
+https://locally.build/legal/locally-cli-terms-and-conditions

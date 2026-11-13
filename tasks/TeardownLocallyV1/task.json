@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "d282b12d-0793-455a-b325-899b7905979a",
+  "name": "TeardownLocally",
+  "friendlyName": "Tear down Locally",
+  "description": "Stop `locally ci`, put the agent's DNS back, and upload `locally ci`'s log if the job failed.",
+  "helpMarkDown": "Add at the end of a job that uses SetupLocally, with `condition: always()`.",
+  "category": "Test",
+  "author": "Locally",
+  "visibility": [
+    "Build",
+    "Release"
+  ],
+  "runsOn": [
+    "Agent"
+  ],
+  "version": {
+    "Major": 1,
+    "Minor": 0,
+    "Patch": 0
+  },
+  "minimumAgentVersion": "3.232.1",
+  "instanceNameFormat": "Tear down Locally",
+  "inputs": [
+    {
+      "name": "uploadLogsOnFailure",
+      "type": "boolean",
+      "label": "Upload locally ci's log if the job failed",
+      "defaultValue": "true",
+      "required": false
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

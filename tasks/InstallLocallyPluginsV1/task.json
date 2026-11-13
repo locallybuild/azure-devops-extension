@@ -1,0 +1,116 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "ba52685a-548b-4a28-bb7a-e87c42dfc9b3",
+  "name": "InstallLocallyPlugins",
+  "friendlyName": "Install Locally plugins",
+  "description": "Install Locally Resource Provider plugins with `locally plugin install`.",
+  "helpMarkDown": "Installs Locally plugins later in a job than SetupLocally, for example after running it with `plugins: none`. SetupLocally must run first, to install the Locally CLI.",
+  "category": "Test",
+  "author": "Locally",
+  "visibility": [
+    "Build",
+    "Release"
+  ],
+  "runsOn": [
+    "Agent"
+  ],
+  "version": {
+    "Major": 1,
+    "Minor": 0,
+    "Patch": 0
+  },
+  "minimumAgentVersion": "3.232.1",
+  "instanceNameFormat": "Install Locally plugins",
+  "groups": [
+    {
+      "name": "advanced",
+      "displayName": "Advanced",
+      "isExpanded": false
+    }
+  ],
+  "inputs": [
+    {
+      "name": "plugins",
+      "type": "pickList",
+      "label": "Plugins",
+      "defaultValue": "none",
+      "required": true,
+      "options": {
+        "none": "None",
+        "recommended": "Recommended",
+        "all": "All",
+        "custom": "Custom"
+      },
+      "helpMarkDown": "Which Resource Provider plugins to install. `none` installs nothing."
+    },
+    {
+      "name": "pluginsList",
+      "type": "multiLine",
+      "label": "Plugin list",
+      "required": true,
+      "visibleRule": "plugins = custom",
+      "helpMarkDown": "Comma- or newline-separated plugin namespaces, e.g. `Microsoft.ServiceBus,Microsoft.Storage`."
+    },
+    {
+      "name": "acceptSqlServerLicence",
+      "type": "boolean",
+      "label": "Accept the Microsoft SQL Server licence",
+      "defaultValue": "false",
+      "required": false,
+      "helpMarkDown": "Accept Microsoft's SQL Server licence (Developer edition) by setting `LOCALLY_ACCEPT_SQL_SERVER_LICENCE`. Left off, whatever SetupLocally set is inherited."
+    },
+    {
+      "name": "authentication",
+      "type": "pickList",
+      "label": "Authentication",
+      "defaultValue": "inherit",
+      "required": true,
+      "groupName": "advanced",
+      "options": {
+        "inherit": "Reuse SetupLocally's sign-in",
+        "serviceConnection": "Azure Resource Manager service connection (OIDC)",
+        "ciKey": "CI Key"
+      },
+      "helpMarkDown": "How `locally plugin install` signs in. Leave as `inherit` when SetupLocally started `locally ci` earlier in the job. Only choose another when SetupLocally ran with `start: false`, and so never signed in."
+    },
+    {
+      "name": "serviceConnection",
+      "type": "connectedService:AzureRM",
+      "label": "Service connection",
+      "required": true,
+      "groupName": "advanced",
+      "visibleRule": "authentication = serviceConnection",
+      "helpMarkDown": "An Azure Resource Manager service connection that uses Workload Identity Federation."
+    },
+    {
+      "name": "ciKey",
+      "type": "string",
+      "label": "CI Key",
+      "required": true,
+      "groupName": "advanced",
+      "visibleRule": "authentication = ciKey",
+      "helpMarkDown": "A CI Key from your Locally Account. Store it as a secret variable and reference it here, e.g. `$(LOCALLY_CI_KEY)`."
+    },
+    {
+      "name": "teamUUID",
+      "type": "string",
+      "label": "Team UUID",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "The UUID of the Locally team. Falls back to the `LOCALLY_TEAM_UUID` variable set by SetupLocally."
+    },
+    {
+      "name": "userUUID",
+      "type": "string",
+      "label": "User UUID",
+      "required": false,
+      "groupName": "advanced",
+      "helpMarkDown": "The UUID of the Locally user. Falls back to the `LOCALLY_USER_UUID` variable set by SetupLocally."
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

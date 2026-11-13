@@ -1,0 +1,93 @@
+name: publish
+
+# Publishes the extension to the Visual Studio Marketplace, as the version in
+# vss-extension.json. Push a tag for that version (v1.0.0 for 1.0.0), or run
+# it by hand.
+#
+# There's no stored secret: it uses the Marketplace's Trusted Publishing, which
+# exchanges GitHub's OIDC token for a Marketplace credential that lasts 15
+# minutes. That needs a policy on the LocallyBuild publisher's Trusted
+# Publishing page (https://marketplace.visualstudio.com/manage) for:
+#
+#   Repository owner  locallybuild
+#   Repository        azure-devops-extension
+#   Workflow          publish.yml
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to request GitHub's OIDC token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci
+      - run: npm test
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(node -p 'require("./vss-extension.json").version')" >> "$GITHUB_OUTPUT"
+
+      # The Marketplace takes each version once, so a tag that doesn't match
+      # would publish something other than what it says.
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but vss-extension.json is at $VERSION (expected the tag v$VERSION)."
+            exit 1
+          fi
+
+      - name: Package the extension
+        run: npm run package
+
+      # tfx can't do the exchange itself, as `vsce publish --oidc` does, so
+      # it's done here: the credential it returns goes where tfx takes a
+      # personal access token.
+      - name: Publish to the Marketplace
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          publisher="$(jq -r .publisher vss-extension.json)"
+          extension="$(jq -r .id vss-extension.json)"
+
+          # GitHub's OIDC token, for the Marketplace. It can be exchanged once.
+          oidc="$(curl --silent --show-error --fail \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" | jq -r .value)"
+          echo "::add-mask::$oidc"
+
+          response="$(curl --silent --show-error --write-out '\n%{http_code}' \
+            --request POST "https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1" \
+            --header "Authorization: FederatedToken $oidc" \
+            --header "Content-Type: application/json" \
+            --header "Accept: application/json" \
+            --data "$(jq -n --arg publisher "$publisher" '{publisherName: $publisher}')")"
+          status="${response##*$'\n'}"
+          body="${response%$'\n'*}"
+          credential="$(jq -r '.credential // empty' <<<"$body" 2>/dev/null || true)"
+          if [[ "$status" != 2* ]] || [ -z "$credential" ]; then
+            echo "::error::The Marketplace didn't exchange the OIDC token (HTTP $status). Check the $publisher publisher's Trusted Publishing policy names this repository and publish.yml."
+            jq -r '.message // empty' <<<"$body" 2>/dev/null || true
+            exit 1
+          fi
+          echo "::add-mask::$credential"
+
+          npx tfx extension publish \
+            --vsix "out/$publisher.$extension-$VERSION.vsix" \
+            --auth-type pat --token "$credential" \
+            --no-prompt
