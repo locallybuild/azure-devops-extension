@@ -2,6 +2,6 @@
   "private": true,
   "description": "Installed into the task by scripts/package.mjs; the task's code is bundled into index.js.",
   "dependencies": {
-    "azure-pipelines-task-lib": "5.283.2"
+    "azure-pipelines-task-lib": "5.283.3"
   }
 }
