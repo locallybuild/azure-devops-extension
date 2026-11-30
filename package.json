@@ -10,7 +10,7 @@
     "upload": "npm run build && node scripts/upload.mjs"
   },
   "dependencies": {
-    "azure-pipelines-task-lib": "5.283.2"
+    "azure-pipelines-task-lib": "5.283.3"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
