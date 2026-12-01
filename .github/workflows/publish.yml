@@ -102,14 +102,15 @@ jobs:
           # the tests ran against, so if main has moved on since, this fails.
           git push --atomic origin HEAD:main "refs/tags/v$VERSION"
 
-  publish:
+  # Builds, tests and packages the tag. It can't request the OIDC token: npm
+  # ci, the build and the tests run dependencies' code.
+  package:
     needs: release
     # On a tag push the release job is skipped, which would otherwise skip this.
     if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # to request GitHub's OIDC token
     env:
       # The tag being published: the one the release job just pushed, or the
       # one that was pushed.
@@ -118,6 +119,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
       - run: npm ci
       - run: npm test
 
@@ -138,6 +140,42 @@ jobs:
 
       - name: Package the extension
         run: npm run package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: out/*.vsix
+          if-no-files-found: error
+
+  # Publishes the package. The OIDC token, and the Marketplace credential it's
+  # exchanged for, are only in this job, and the only third-party code it runs
+  # is tfx: it installs from the lockfile without running install scripts, and
+  # neither builds nor tests anything.
+  publish:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to request GitHub's OIDC token
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+    steps:
+      # For vss-extension.json, and the lockfile that pins tfx.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+          path: out
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(node -p 'require("./vss-extension.json").version')" >> "$GITHUB_OUTPUT"
 
       # tfx can't do the exchange itself, as `vsce publish --oidc` does, so
       # it's done here: the credential it returns goes where tfx takes a
