@@ -401,10 +401,14 @@ To remove the tasks again, run `npx tfx build tasks delete --task-id <id> --serv
 
 ### Publishing the extension
 
-The [`publish`](.github/workflows/publish.yml) workflow packages the extension and publishes it to the Visual Studio Marketplace, as the version in `vss-extension.json`. To release:
+The [`publish`](.github/workflows/publish.yml) workflow releases the extension and publishes it to the Visual Studio Marketplace. To release:
 
-1. Bump `version` in `vss-extension.json`, and `Patch` (or `Minor`) in the `task.json` of each task that's changed, and update `CHANGELOG.md`.
-2. Once that's on `main`, push a tag for the version, for example `v1.0.1` for `1.0.1`. The workflow fails if the tag and the version don't match.
+1. Add what's changed under `## Unreleased` in `CHANGELOG.md`, and get that onto `main`.
+2. Run the `publish` workflow from `main` (Actions -> publish -> Run workflow) with the version, for example `1.0.1`.
+
+It sets that version in `vss-extension.json`, in each task's `task.json` (agents cache a task by its version, so they all move with the extension) and in the User-Agent, renames `## Unreleased` to the version, runs the tests, then commits to `main`, tags it `v1.0.1` and publishes it. A new major version needs new task folders (`SetupLocallyV2` and so on), so the workflow refuses one. You can run `node scripts/set-version.mjs 1.0.1` locally to see what it changes.
+
+Pushing a tag by hand still publishes, once `vss-extension.json` is at that version; the workflow fails if the tag and the version don't match.
 
 There's no token to store or rotate: it uses the Marketplace's [Trusted Publishing](https://aka.ms/vsm/trustedpublishing), which exchanges GitHub's OIDC token for a Marketplace credential that lasts 15 minutes. That needs a policy on the `LocallyBuild` publisher's Trusted Publishing page, in the [Marketplace's publisher management](https://marketplace.visualstudio.com/manage), with `locallybuild` as the repository owner, `azure-devops-extension` as the repository and `publish.yml` as the workflow.
 
