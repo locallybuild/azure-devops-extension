@@ -3,7 +3,7 @@ import https from "node:https";
 
 // The version is the extension's, from vss-extension.json: a test holds the
 // two together.
-export const userAgent = "locally-azure-devops/1.0.0";
+export const userAgent = "locally-azure-devops/1.0.1";
 
 export interface Response {
   status: number;
