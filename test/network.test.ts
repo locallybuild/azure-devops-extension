@@ -170,3 +170,11 @@ test("the user agent carries the extension's version", () => {
   const { version } = JSON.parse(readFileSync("vss-extension.json", "utf8"));
   assert.equal(userAgent, `locally-azure-devops/${version}`);
 });
+
+test("each task's version is the extension's", () => {
+  const { version } = JSON.parse(readFileSync("vss-extension.json", "utf8"));
+  for (const task of ["SetupLocallyV1", "InstallLocallyPluginsV1", "TeardownLocallyV1", "SaveLocallySnapshotV1", "LoadLocallySnapshotV1"]) {
+    const { version: v } = JSON.parse(readFileSync(`tasks/${task}/task.json`, "utf8"));
+    assert.equal(`${v.Major}.${v.Minor}.${v.Patch}`, version, `tasks/${task}/task.json`);
+  }
+});

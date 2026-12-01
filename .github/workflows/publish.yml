@@ -1,8 +1,15 @@
 name: publish
 
-# Publishes the extension to the Visual Studio Marketplace, as the version in
-# vss-extension.json. Push a tag for that version (v1.0.0 for 1.0.0), or run
-# it by hand.
+# Releases the extension and publishes it to the Visual Studio Marketplace.
+#
+# To release, run it from main (Actions -> publish -> Run workflow) with the
+# version, for example 1.0.1. It sets that version in vss-extension.json, each
+# task's task.json and the User-Agent, renames CHANGELOG.md's "Unreleased"
+# section to the version, runs the tests, commits that to main, tags it v1.0.1
+# and publishes the tag.
+#
+# Pushing a tag by hand (v1.0.0 for 1.0.0) publishes it too, once
+# vss-extension.json is at that version.
 #
 # There's no stored secret: it uses the Marketplace's Trusted Publishing, which
 # exchanges GitHub's OIDC token for a Marketplace credential that lasts 15
@@ -12,11 +19,18 @@ name: publish
 #   Repository owner  locallybuild
 #   Repository        azure-devops-extension
 #   Workflow          publish.yml
+#
+# So the release stays in this file, rather than one that calls it.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, for example 1.0.1"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -26,13 +40,86 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Sets the version and runs the tests, without being able to write: npm ci
+  # and npm test run dependencies' code.
+  test-release:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # to request GitHub's OIDC token
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check it's running from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this from main, not $GITHUB_REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag doesn't exist
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::The tag v$VERSION already exists."
+            exit 1
+          fi
+
+      - name: Set the version
+        run: node scripts/set-version.mjs "$VERSION"
+
+      - run: npm ci
+      - run: npm test
+
+  # Commits and tags the release. This job can write to the repository, so it
+  # never runs npm: set-version.mjs uses only Node's built-in modules.
+  release:
+    needs: test-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the release commit and its tag
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # The same commit the tests ran against.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set the version
+        run: node scripts/set-version.mjs "$VERSION"
+
+      - name: Commit and tag the release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --all --message "v$VERSION"
+          git tag --annotate "v$VERSION" --message "v$VERSION"
+          # Both or neither: a tag without its commit on main, or the other way
+          # around, would need tidying up by hand. It's pushed onto the commit
+          # the tests ran against, so if main has moved on since, this fails.
+          git push --atomic origin HEAD:main "refs/tags/v$VERSION"
+
+  # Builds, tests and packages the tag. It can't request the OIDC token: npm
+  # ci, the build and the tests run dependencies' code.
+  package:
+    needs: release
+    # On a tag push the release job is skipped, which would otherwise skip this.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # The tag being published: the one the release job just pushed, or the
+      # one that was pushed.
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
       - run: npm ci
       - run: npm test
 
@@ -43,17 +130,52 @@ jobs:
       # The Marketplace takes each version once, so a tag that doesn't match
       # would publish something other than what it says.
       - name: Check the tag matches the version
-        if: github.ref_type == 'tag'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but vss-extension.json is at $VERSION (expected the tag v$VERSION)."
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag is $TAG, but vss-extension.json is at $VERSION (expected the tag v$VERSION)."
             exit 1
           fi
 
       - name: Package the extension
         run: npm run package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: out/*.vsix
+          if-no-files-found: error
+
+  # Publishes the package. The OIDC token, and the Marketplace credential it's
+  # exchanged for, are only in this job, and the only third-party code it runs
+  # is tfx: it installs from the lockfile without running install scripts, and
+  # neither builds nor tests anything.
+  publish:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to request GitHub's OIDC token
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+    steps:
+      # For vss-extension.json, and the lockfile that pins tfx.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+          path: out
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(node -p 'require("./vss-extension.json").version')" >> "$GITHUB_OUTPUT"
 
       # tfx can't do the exchange itself, as `vsce publish --oidc` does, so
       # it's done here: the credential it returns goes where tfx takes a
