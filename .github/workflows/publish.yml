@@ -40,11 +40,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  # Sets the version and runs the tests, without being able to write: npm ci
+  # and npm test run dependencies' code.
+  test-release:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # to push the release commit and its tag
+      contents: read
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -55,6 +57,8 @@ jobs:
           exit 1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check the tag doesn't exist
         run: |
@@ -69,6 +73,24 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Commits and tags the release. This job can write to the repository, so it
+  # never runs npm: set-version.mjs uses only Node's built-in modules.
+  release:
+    needs: test-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the release commit and its tag
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # The same commit the tests ran against.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set the version
+        run: node scripts/set-version.mjs "$VERSION"
+
       - name: Commit and tag the release
         run: |
           git config user.name "github-actions[bot]"
@@ -76,7 +98,8 @@ jobs:
           git commit --all --message "v$VERSION"
           git tag --annotate "v$VERSION" --message "v$VERSION"
           # Both or neither: a tag without its commit on main, or the other way
-          # around, would need tidying up by hand.
+          # around, would need tidying up by hand. It's pushed onto the commit
+          # the tests ran against, so if main has moved on since, this fails.
           git push --atomic origin HEAD:main "refs/tags/v$VERSION"
 
   publish:
